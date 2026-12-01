@@ -107,13 +107,11 @@ class HttpResponseHeaderFetchVisitor extends NodeVisitorAbstract
 			$this->markAssigned();
 			return;
 		}
-		if ($write === 'assign') {
+		if ($write === 'assign' || !$this->isAssigned()) {
 			return;
 		}
 
-		if ($this->isAssigned()) {
-			$node->setAttribute(self::ATTRIBUTE_NAME, true);
-		}
+		$node->setAttribute(self::ATTRIBUTE_NAME, true);
 	}
 
 	private function parametersShadowTheVariable(FunctionLike $function): bool
