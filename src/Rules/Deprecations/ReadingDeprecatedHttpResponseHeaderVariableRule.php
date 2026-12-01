@@ -4,15 +4,14 @@ namespace PHPStan\Rules\Deprecations;
 
 use PhpParser\Node;
 use PhpParser\Node\Expr\Variable;
-use PhpParser\Node\Stmt\Foreach_;
 use PHPStan\Analyser\Scope;
-use PHPStan\Php\PhpVersion;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\Type\IntegerRangeType;
 use function is_string;
 
 /**
- * @implements Rule<Node>
+ * @implements Rule<Variable>
  */
 class ReadingDeprecatedHttpResponseHeaderVariableRule implements Rule
 {
@@ -21,31 +20,23 @@ class ReadingDeprecatedHttpResponseHeaderVariableRule implements Rule
 
 	private DeprecatedScopeHelper $deprecatedScopeHelper;
 
-	private PhpVersion $phpVersion;
-
-	public function __construct(
-		DeprecatedScopeHelper $deprecatedScopeHelper,
-		PhpVersion $phpVersion
-	)
+	public function __construct(DeprecatedScopeHelper $deprecatedScopeHelper)
 	{
 		$this->deprecatedScopeHelper = $deprecatedScopeHelper;
-		$this->phpVersion = $phpVersion;
 	}
 
 	public function getNodeType(): string
 	{
-		// A foreach value is compiled as a read, but PHPStan does not visit
-		// that variable on its own. The foreach statement is visited.
-		return Node::class;
+		return Variable::class;
 	}
 
 	public function processNode(Node $node, Scope $scope): array
 	{
-		if ($node instanceof Foreach_) {
-			$node = $node->valueVar;
+		if (!is_string($node->name) || $node->name !== 'http_response_header') {
+			return [];
 		}
 
-		if (!$node instanceof Variable) {
+		if ($scope->isInExpressionAssign($node) || $scope->isUndefinedExpressionAllowed($node)) {
 			return [];
 		}
 
@@ -53,15 +44,11 @@ class ReadingDeprecatedHttpResponseHeaderVariableRule implements Rule
 			return [];
 		}
 
-		if ($this->phpVersion->getVersionId() < self::PHP_8_5) {
+		if (!IntegerRangeType::fromInterval(self::PHP_8_5, null)->isSuperTypeOf($scope->getPhpVersion()->getType())->yes()) {
 			return [];
 		}
 
-		if (!is_string($node->name) || $node->name !== 'http_response_header') {
-			return [];
-		}
-
-		if ($node->getAttribute(HttpResponseHeaderFetchVisitor::ATTRIBUTE_NAME) !== HttpResponseHeaderFetchVisitor::FETCH_READ) {
+		if ($node->getAttribute(HttpResponseHeaderFetchVisitor::ATTRIBUTE_NAME) === true) {
 			return [];
 		}
 

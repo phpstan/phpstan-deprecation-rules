@@ -2,7 +2,6 @@
 
 namespace PHPStan\Rules\Deprecations;
 
-use PHPStan\Php\PhpVersion;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
@@ -12,19 +11,15 @@ use PHPStan\Testing\RuleTestCase;
 class ReadingDeprecatedHttpResponseHeaderVariableRuleTest extends RuleTestCase
 {
 
-	private int $phpVersionId = 80500;
-
 	protected function getRule(): Rule
 	{
 		return new ReadingDeprecatedHttpResponseHeaderVariableRule(
 			new DeprecatedScopeHelper([new DefaultDeprecatedScopeResolver()]),
-			new PhpVersion($this->phpVersionId, PhpVersion::SOURCE_CONFIG),
 		);
 	}
 
 	public function testPhp85(): void
 	{
-		$this->phpVersionId = 80500;
 		$this->analyse([__DIR__ . '/data/bug-173.php'], [
 			[
 				'The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead.',
@@ -32,53 +27,78 @@ class ReadingDeprecatedHttpResponseHeaderVariableRuleTest extends RuleTestCase
 			],
 			[
 				'The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead.',
-				12,
+				13,
 			],
 			[
 				'The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead.',
-				51,
+				18,
 			],
 			[
 				'The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead.',
-				57,
+				59,
 			],
 			[
 				'The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead.',
-				70,
+				65,
 			],
 			[
 				'The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead.',
-				76,
+				78,
 			],
 			[
 				'The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead.',
-				77,
+				85,
 			],
 			[
 				'The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead.',
-				87,
+				98,
 			],
 			[
 				'The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead.',
-				93,
+				109,
 			],
 			[
 				'The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead.',
-				105,
+				115,
+			],
+			[
+				'The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead.',
+				135,
+			],
+			[
+				'The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead.',
+				149,
+			],
+			[
+				'The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead.',
+				163,
+			],
+			[
+				'The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead.',
+				169,
 			],
 		]);
 	}
 
-	public function testPhp84(): void
+	public function testPhp85VersionGuards(): void
 	{
-		$this->phpVersionId = 80400;
-		$this->analyse([__DIR__ . '/data/bug-173.php'], []);
+		$this->analyse([__DIR__ . '/data/bug-173-php-version.php'], [
+			[
+				'The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead.',
+				8,
+			],
+			[
+				'The predefined locally scoped $http_response_header variable is deprecated, call http_get_last_response_headers() instead.',
+				15,
+			],
+		]);
 	}
 
 	public static function getAdditionalConfigFiles(): array
 	{
 		return [
 			__DIR__ . '/../../../rules.neon',
+			__DIR__ . '/data/http-response-header-php85.neon',
 			...parent::getAdditionalConfigFiles(),
 		];
 	}

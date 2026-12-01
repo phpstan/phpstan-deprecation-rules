@@ -4,23 +4,14 @@ namespace PHPStan\Rules\Deprecations;
 
 use PhpParser\Node;
 use PhpParser\Node\Expr\Array_;
-use PhpParser\Node\Expr\ArrayDimFetch;
 use PhpParser\Node\Expr\Assign;
-use PhpParser\Node\Expr\AssignOp;
 use PhpParser\Node\Expr\AssignOp\Coalesce as AssignCoalesce;
 use PhpParser\Node\Expr\AssignRef;
-use PhpParser\Node\Expr\BinaryOp\Coalesce;
-use PhpParser\Node\Expr\Empty_;
-use PhpParser\Node\Expr\Isset_;
 use PhpParser\Node\Expr\List_;
-use PhpParser\Node\Expr\PostDec;
-use PhpParser\Node\Expr\PostInc;
-use PhpParser\Node\Expr\PreDec;
-use PhpParser\Node\Expr\PreInc;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\FunctionLike;
+use PhpParser\Node\Stmt\Catch_;
 use PhpParser\Node\Stmt\Foreach_;
-use PhpParser\Node\Stmt\Unset_;
 use PhpParser\NodeVisitorAbstract;
 use function array_pop;
 use function count;
@@ -28,19 +19,13 @@ use function is_array;
 use function is_string;
 
 /**
- * Marks plain reads of $http_response_header.
- *
- * PHP 8.5 warns only for BP_VAR_R, and only while the current op array has
- * not already accepted the name as a write (BP_VAR_W) or as a parameter.
- * isset/empty/unset and the left side of ?? do not warn and do not count
- * as a write. A foreach value is compiled as BP_VAR_R, so it does warn.
+ * Tracks whether $http_response_header has already been shadowed in the current
+ * op array by a parameter or prior write (BP_VAR_W).
  */
 class HttpResponseHeaderFetchVisitor extends NodeVisitorAbstract
 {
 
-	public const ATTRIBUTE_NAME = 'httpResponseHeaderFetch';
-
-	public const FETCH_READ = 'read';
+	public const ATTRIBUTE_NAME = 'httpResponseHeaderShadowed';
 
 	/** @var bool[] */
 	private array $assignedStack = [];
@@ -77,7 +62,7 @@ class HttpResponseHeaderFetchVisitor extends NodeVisitorAbstract
 		}
 
 		if ($node instanceof Variable && is_string($node->name) && $node->name === 'http_response_header') {
-			$this->classifyRead($node);
+			$this->trackVariable($node);
 		}
 
 		$this->nodeStack[] = $node;
@@ -110,7 +95,7 @@ class HttpResponseHeaderFetchVisitor extends NodeVisitorAbstract
 		return null;
 	}
 
-	private function classifyRead(Variable $node): void
+	private function trackVariable(Variable $node): void
 	{
 		$write = $this->enclosingWrite($node);
 		if ($write === 'assign' && !$this->listAssignment()) {
@@ -118,15 +103,17 @@ class HttpResponseHeaderFetchVisitor extends NodeVisitorAbstract
 			$this->markAssigned();
 			return;
 		}
-		if ($write === 'assignRefRhs' || $write === 'foreachKey') {
+		if ($write === 'assignRefRhs' || $write === 'foreachWrite' || $write === 'catchVar') {
 			$this->markAssigned();
 			return;
 		}
-		if ($write === 'assign' || $this->isSilentFetch($node) || $this->isInPlaceTarget($node) || $this->isAssigned()) {
+		if ($write === 'assign') {
 			return;
 		}
 
-		$node->setAttribute(self::ATTRIBUTE_NAME, self::FETCH_READ);
+		if ($this->isAssigned()) {
+			$node->setAttribute(self::ATTRIBUTE_NAME, true);
+		}
 	}
 
 	private function parametersShadowTheVariable(FunctionLike $function): bool
@@ -159,8 +146,15 @@ class HttpResponseHeaderFetchVisitor extends NodeVisitorAbstract
 				return null;
 			}
 			if ($parent instanceof Foreach_) {
-				if ($parent->keyVar === $child) {
-					return 'foreachKey';
+				if ($parent->keyVar === $child || ($parent->byRef && $parent->valueVar === $child)) {
+					return 'foreachWrite';
+				}
+
+				return null;
+			}
+			if ($parent instanceof Catch_) {
+				if ($parent->var === $child) {
+					return 'catchVar';
 				}
 
 				return null;
@@ -182,61 +176,6 @@ class HttpResponseHeaderFetchVisitor extends NodeVisitorAbstract
 		}
 
 		return false;
-	}
-
-	private function isSilentFetch(Variable $node): bool
-	{
-		$child = $node;
-		for ($i = count($this->nodeStack) - 1; $i >= 0; $i--) {
-			$parent = $this->nodeStack[$i];
-			if ($parent instanceof FunctionLike) {
-				return false;
-			}
-			if ($parent instanceof Isset_ || $parent instanceof Empty_ || $parent instanceof Unset_) {
-				return true;
-			}
-			if ($parent instanceof Coalesce && ($parent->left === $child || $this->isDimBase($parent->left, $child))) {
-				return true;
-			}
-
-			$child = $parent;
-		}
-
-		return false;
-	}
-
-	private function isInPlaceTarget(Variable $node): bool
-	{
-		$child = $node;
-		for ($i = count($this->nodeStack) - 1; $i >= 0; $i--) {
-			$parent = $this->nodeStack[$i];
-			if ($parent instanceof FunctionLike) {
-				return false;
-			}
-			if (
-				($parent instanceof PreInc || $parent instanceof PostInc || $parent instanceof PreDec || $parent instanceof PostDec || $parent instanceof AssignOp)
-				&& ($parent->var === $child || $this->isDimBase($parent->var, $child))
-			) {
-				return true;
-			}
-
-			$child = $parent;
-		}
-
-		return false;
-	}
-
-	private function isDimBase(Node $root, Node $child): bool
-	{
-		$current = $root;
-		while ($current instanceof ArrayDimFetch) {
-			if ($current === $child) {
-				return true;
-			}
-			$current = $current->var;
-		}
-
-		return $current === $child;
 	}
 
 	private function subtreeContainsName(Node $node): bool
