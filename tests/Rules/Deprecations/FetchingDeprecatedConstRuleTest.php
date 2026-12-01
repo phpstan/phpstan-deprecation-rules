@@ -83,4 +83,26 @@ class FetchingDeprecatedConstRuleTest extends RuleTestCase
 		);
 	}
 
+	public function testFetchingDeprecatedPhp86Constants(): void
+	{
+		$errors = [];
+		if (PHP_VERSION_ID >= 80600) {
+			if (!defined('MB_ONIGURUMA_VERSION')) {
+				$this->markTestSkipped('Required constants are not available.');
+			}
+
+			$errors = [
+				[
+					'Use of constant MB_ONIGURUMA_VERSION is deprecated.',
+					5,
+				],
+			];
+		}
+
+		$this->analyse(
+			[__DIR__ . '/data/fetching-deprecated-const-php86.php'],
+			$errors,
+		);
+	}
+
 }
