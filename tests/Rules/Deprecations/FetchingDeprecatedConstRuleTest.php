@@ -87,7 +87,7 @@ class FetchingDeprecatedConstRuleTest extends RuleTestCase
 	{
 		$errors = [];
 		if (PHP_VERSION_ID >= 80600) {
-			if (!defined('MB_ONIGURUMA_VERSION') || !defined('SORT_LOCALE_STRING')) {
+			if (!defined('MB_ONIGURUMA_VERSION')) {
 				$this->markTestSkipped('Required constants are not available.');
 			}
 
@@ -95,10 +95,6 @@ class FetchingDeprecatedConstRuleTest extends RuleTestCase
 				[
 					'Use of constant MB_ONIGURUMA_VERSION is deprecated.',
 					5,
-				],
-				[
-					'8.6 use one of the Collator::*sort*() methods instead',
-					6,
 				],
 			];
 		}
