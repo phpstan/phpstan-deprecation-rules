@@ -27,6 +27,34 @@ includes:
 ```
 </details>
 
+## Detecting deprecated exceptions
+
+With PHPStan 2.4, the extension reports the use of `OldException` in `new OldException()` by default. To also report it in a `catch` clause, enable [Bleeding Edge](https://phpstan.org/config-reference#bleeding-edge) in your PHPStan configuration:
+
+```neon
+includes:
+    - vendor/phpstan/phpstan/conf/bleedingEdge.neon
+```
+
+This enables other upcoming PHPStan changes too. In this example, neither configuration reports the `@throws` annotation itself.
+
+```php
+/** @deprecated Use NewException */
+class OldException extends Exception {}
+
+/** @throws OldException */
+function sample(): void
+{
+    throw new OldException();
+}
+
+try {
+    sample();
+} catch (OldException $ex) {
+    echo $ex->getMessage();
+}
+```
+
 ## Deprecating code you don't own
 
 This extension emits deprecation warnings on code, which uses properties/functions/methods/classes which are annotated as `@deprecated`.
